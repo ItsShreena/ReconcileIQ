@@ -1,0 +1,8 @@
+{
+  "name": "ReconcileIQ",
+  "description": "Every transaction. Accounted for. AI-powered bank-to-ledger reconciliation workspace.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

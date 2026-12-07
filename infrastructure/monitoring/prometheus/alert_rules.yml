@@ -1,0 +1,84 @@
+groups:
+  - name: reconcileiq_service_health
+    rules:
+      - alert: ReconcileIQApiDown
+        expr: up{job="reconcileiq-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: api
+        annotations:
+          summary: "ReconcileIQ FastAPI service is unreachable"
+          description: "Prometheus cannot scrape api:8000/metrics for at least 1 minute."
+
+      - alert: ReconcileIQWorkerDown
+        expr: up{job="reconcileiq-worker"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: celery-worker
+        annotations:
+          summary: "ReconcileIQ Celery worker metrics endpoint is unreachable"
+          description: "Prometheus cannot scrape celery-worker:9100/metrics for at least 1 minute."
+
+      - alert: ReconcileIQReadinessDegraded
+        expr: sum(increase(reconcileiq_readiness_probes_total{outcome="degraded"}[5m])) >= 3
+        for: 1m
+        labels:
+          severity: warning
+          service: api
+        annotations:
+          summary: "Database or Redis readiness probe degraded"
+          description: "At least 3 degraded /api/v1/health/ready evaluations occurred in the last 5 minutes."
+
+  - name: reconcileiq_api_and_pipeline
+    rules:
+      - alert: ReconcileIQHighHttp5xxRate
+        expr: |
+          (
+            sum(rate(reconcileiq_http_requests_total{status_code=~"5.."}[5m]))
+            /
+            clamp_min(sum(rate(reconcileiq_http_requests_total[5m])), 0.001)
+          ) > 0.05
+          and sum(rate(reconcileiq_http_requests_total[5m])) > 0
+        for: 5m
+        labels:
+          severity: critical
+          service: api
+        annotations:
+          summary: "HTTP 5xx error rate exceeds 5%"
+          description: "FastAPI 5xx responses exceeded 5% of total traffic over the last 5 minutes."
+
+      - alert: ReconcileIQHighHttpLatencyP95
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(reconcileiq_http_request_duration_seconds_bucket[5m]))
+          ) > 2.0
+        for: 5m
+        labels:
+          severity: warning
+          service: api
+        annotations:
+          summary: "API HTTP p95 latency exceeds 2 seconds"
+          description: "95th percentile HTTP latency stayed above 2.0 seconds for 5 minutes."
+
+      - alert: ReconcileIQImportFailuresSpike
+        expr: sum(increase(reconcileiq_import_failures_total[10m])) >= 3
+        for: 2m
+        labels:
+          severity: warning
+          service: imports
+        annotations:
+          summary: "Repeated CSV import failures detected"
+          description: "Three or more CSV imports failed within a 10-minute window."
+
+      - alert: ReconcileIQCeleryTaskFailures
+        expr: sum(increase(reconcileiq_celery_tasks_total{outcome="failed"}[10m])) > 0
+        for: 1m
+        labels:
+          severity: critical
+          service: celery-worker
+        annotations:
+          summary: "Celery background task failure detected"
+          description: "One or more Celery reconciliation tasks reached a terminal failed outcome in the last 10 minutes."

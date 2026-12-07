@@ -1,0 +1,310 @@
+# Hardened zero-cost Docker Compose topology for ReconcileIQ.
+# Startup order: postgres + redis (healthy) -> migrate (one-off alembic upgrade head) -> api + celery-worker -> frontend.
+# Optional monitoring services (Phase 7.3) remain disabled unless `--profile monitoring` is passed.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: reconcileiq-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Configure POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Configure POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?Configure POSTGRES_DB in .env}
+    expose:
+      - "5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    networks:
+      - reconcileiq_net
+
+  redis:
+    image: redis:7-alpine
+    container_name: reconcileiq-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    expose:
+      - "6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    networks:
+      - reconcileiq_net
+
+  # Explicit one-off Alembic migration service: never run migrations concurrently inside API or worker startup.
+  migrate:
+    image: reconcileiq-backend:${RECONCILEIQ_IMAGE_TAG:-local}
+    build:
+      context: ../backend
+      args:
+        APP_VERSION: ${APP_VERSION:-0.3.0}
+        GIT_SHA: ${GIT_SHA:-unknown}
+        BUILD_DATE: ${BUILD_DATE:-unknown}
+    container_name: reconcileiq-migrate
+    command: ["alembic", "upgrade", "head"]
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Configure DATABASE_URL in .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"
+    networks:
+      - reconcileiq_net
+
+  api:
+    image: reconcileiq-backend:${RECONCILEIQ_IMAGE_TAG:-local}
+    build:
+      context: ../backend
+      args:
+        APP_VERSION: ${APP_VERSION:-0.3.0}
+        GIT_SHA: ${GIT_SHA:-unknown}
+        BUILD_DATE: ${BUILD_DATE:-unknown}
+    container_name: reconcileiq-api
+    command:
+      [
+        "sh",
+        "-c",
+        "rm -rf /tmp/prometheus_multiproc && mkdir -p /tmp/prometheus_multiproc && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2 --proxy-headers --forwarded-allow-ips '127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1'",
+      ]
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Configure DATABASE_URL in .env}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/15}
+      CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://redis:6379/15}
+      CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:-redis://redis:6379/14}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Configure JWT_SECRET_KEY in .env}
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-local_filesystem}
+      LOCAL_STORAGE_PATH: /var/lib/reconcileiq/imports
+      TRUSTED_HOSTS: ${TRUSTED_HOSTS:-localhost,127.0.0.1,frontend,api,testserver}
+      METRICS_ENABLED: ${METRICS_ENABLED:-true}
+      PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus_multiproc
+      APP_VERSION: ${APP_VERSION:-0.3.0}
+      GIT_SHA: ${GIT_SHA:-unknown}
+      BUILD_DATE: ${BUILD_DATE:-unknown}
+    expose:
+      - "8000"
+    volumes:
+      - local_imports:/var/lib/reconcileiq/imports
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/v1/health/live"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    networks:
+      - reconcileiq_net
+
+  celery-worker:
+    image: reconcileiq-backend:${RECONCILEIQ_IMAGE_TAG:-local}
+    build:
+      context: ../backend
+      args:
+        APP_VERSION: ${APP_VERSION:-0.3.0}
+        GIT_SHA: ${GIT_SHA:-unknown}
+        BUILD_DATE: ${BUILD_DATE:-unknown}
+    container_name: reconcileiq-worker
+    command:
+      [
+        "sh",
+        "-c",
+        "rm -rf /tmp/prometheus_multiproc_worker && mkdir -p /tmp/prometheus_multiproc_worker && exec celery -A app.workers.celery_app worker --loglevel=info --concurrency=2",
+      ]
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Configure DATABASE_URL in .env}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/15}
+      CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://redis:6379/15}
+      CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:-redis://redis:6379/14}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Configure JWT_SECRET_KEY in .env}
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-local_filesystem}
+      LOCAL_STORAGE_PATH: /var/lib/reconcileiq/imports
+      METRICS_ENABLED: ${METRICS_ENABLED:-true}
+      PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus_multiproc_worker
+      ENABLE_WORKER_METRICS_SERVER: "true"
+      WORKER_METRICS_PORT: "9100"
+      APP_VERSION: ${APP_VERSION:-0.3.0}
+      GIT_SHA: ${GIT_SHA:-unknown}
+      BUILD_DATE: ${BUILD_DATE:-unknown}
+    expose:
+      - "9100"
+    volumes:
+      - local_imports:/var/lib/reconcileiq/imports
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "celery -A app.workers.celery_app inspect ping -d celery@$$HOSTNAME --timeout=5 | grep -q pong",
+        ]
+      interval: 30s
+      timeout: 10s
+      start_period: 25s
+      retries: 3
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    networks:
+      - reconcileiq_net
+
+  frontend:
+    image: reconcileiq-frontend:${RECONCILEIQ_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: /api/v1
+        VITE_APP_VERSION: ${APP_VERSION:-0.3.0}
+        VITE_GIT_SHA: ${GIT_SHA:-unknown}
+        VITE_BUILD_DATE: ${BUILD_DATE:-unknown}
+    container_name: reconcileiq-frontend
+    ports:
+      - "127.0.0.1:3000:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    networks:
+      - reconcileiq_net
+
+  # Optional self-hosted observability stack (Phase 7.3): enable with `--profile monitoring`.
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: reconcileiq-prometheus
+    profiles: ["monitoring"]
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=15d"
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alert_rules.yml:/etc/prometheus/alert_rules.yml:ro
+      - prometheus_data:/prometheus
+    depends_on:
+      api:
+        condition: service_healthy
+      celery-worker:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/-/ready"]
+      interval: 15s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    networks:
+      - reconcileiq_net
+
+  grafana:
+    image: grafana/grafana-oss:11.3.0
+    container_name: reconcileiq-grafana
+    profiles: ["monitoring"]
+    env_file:
+      - path: ../.env
+        required: false
+    entrypoint:
+      [
+        "sh",
+        "-c",
+        "if [ -z \"$$GF_SECURITY_ADMIN_USER\" ] || [ -z \"$$GF_SECURITY_ADMIN_PASSWORD\" ]; then echo 'ERROR: Set GRAFANA_ADMIN_USER and GRAFANA_ADMIN_PASSWORD in .env before running --profile monitoring.' >&2; exit 1; fi; exec /run.sh",
+      ]
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SERVER_ROOT_URL: http://127.0.0.1:3001
+    ports:
+      - "127.0.0.1:3001:3000"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    networks:
+      - reconcileiq_net
+
+volumes:
+  postgres_data:
+  redis_data:
+  local_imports:
+  prometheus_data:
+  grafana_data:
+
+networks:
+  reconcileiq_net:
+    driver: bridge
