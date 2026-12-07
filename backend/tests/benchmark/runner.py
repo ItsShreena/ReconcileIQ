@@ -24,17 +24,16 @@ from __future__ import annotations
 import json
 import time
 from dataclasses import asdict, dataclass
-from datetime import date
 from decimal import Decimal
 from typing import Any
 
 from app.services.ai_reconciliation import (
     AI_PROMPT_VERSION,
+    DEFAULT_AI_DATE_WINDOW_DAYS,
+    MAX_AI_CANDIDATES,
     AIAdvisoryDecision,
     AIBankInput,
     AILedgerCandidateInput,
-    DEFAULT_AI_DATE_WINDOW_DAYS,
-    MAX_AI_CANDIDATES,
     build_minimal_ai_request_payload,
     evaluate_ai_suggestion,
     prepare_ai_candidates_for_bank_line,
@@ -56,7 +55,6 @@ from tests.benchmark.datasets import (
 )
 from tests.benchmark.metrics import (
     AIOutcomeCategoryLiteral,
-    FinalStatusLiteral,
     Stage4RowTrace,
     evaluate_end_to_end_benchmark,
 )
@@ -449,6 +447,7 @@ def format_human_summary(report: BenchmarkRunReport) -> str:
 
 if __name__ == "__main__":  # pragma: no cover
     import argparse
+
     from tests.benchmark.datasets import build_benchmark_config
 
     parser = argparse.ArgumentParser(description="Run ReconcileIQ Phase 6D.2 synthetic benchmark.")

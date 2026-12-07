@@ -177,9 +177,9 @@ def test_ledger_is_reconciled_filter_and_workspace_isolation() -> None:
     reason=PG_INTEGRATION_SKIP_REASON,
 )
 def test_workspace_decision_reason_policy_settings_audit_enforcement_and_rbac() -> None:
+    import hashlib
     from datetime import date
     from decimal import Decimal
-    import hashlib
 
     from fastapi.testclient import TestClient
     from sqlalchemy import select
@@ -490,10 +490,10 @@ def test_workspace_decision_reason_policy_settings_audit_enforcement_and_rbac() 
     reason=DESTRUCTIVE_MIGRATION_SKIP_REASON,
 )
 def test_alembic_0006_upgrade_downgrade_and_existing_workspace_default() -> None:
-    from alembic import command
     from alembic.config import Config
     from sqlalchemy import inspect, text
 
+    from alembic import command
     from app.db.base import get_engine
 
     backend_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))

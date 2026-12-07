@@ -6,7 +6,7 @@ Requires installed backend dependencies (`pip install -e .[dev]`), isolated Post
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from decimal import Decimal
 
 import pytest
@@ -34,7 +34,7 @@ class _RejectingGeminiClient:
 
 def test_phase6a_audit_api_rbac_redaction_filters_pagination_and_actor_attribution() -> None:
     from fastapi.testclient import TestClient
-    from sqlalchemy import delete, select
+    from sqlalchemy import delete
 
     from app.core.security import create_access_token, hash_password
     from app.main import app
@@ -51,7 +51,6 @@ def test_phase6a_audit_api_rbac_redaction_filters_pagination_and_actor_attributi
         Statement,
         TransactionDirection,
         User,
-        Workspace,
         WorkspaceMembership,
         WorkspaceRole,
     )
@@ -371,7 +370,13 @@ def test_phase6a_postgresql_immutability_trigger_and_workspace_cascade_delete() 
     from sqlalchemy.exc import DBAPIError
 
     from app.core.security import hash_password
-    from app.models.reconciliation import AuditEvent, User, Workspace, WorkspaceMembership, WorkspaceRole
+    from app.models.reconciliation import (
+        AuditEvent,
+        User,
+        Workspace,
+        WorkspaceMembership,
+        WorkspaceRole,
+    )
     from app.services.audit_service import record_audit_event
 
     SessionLocal = require_isolated_test_session_factory()

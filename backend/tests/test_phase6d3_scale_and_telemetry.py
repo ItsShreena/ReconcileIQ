@@ -8,7 +8,6 @@ import json
 import os
 import sys
 import unittest
-from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from unittest import mock

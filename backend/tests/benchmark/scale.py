@@ -24,11 +24,11 @@ from typing import Any, Iterable, Literal, Sequence
 
 from app.services.ai_reconciliation import (
     AI_PROMPT_VERSION,
+    DEFAULT_AI_DATE_WINDOW_DAYS,
+    MAX_AI_CANDIDATES,
     AIAdvisoryDecision,
     AIBankInput,
     AILedgerCandidateInput,
-    DEFAULT_AI_DATE_WINDOW_DAYS,
-    MAX_AI_CANDIDATES,
     build_minimal_ai_request_payload,
     evaluate_ai_suggestion,
     prepare_ai_candidates_for_bank_line,
@@ -657,7 +657,6 @@ def generate_common_amount_stress_dataset(
     if per_bucket_size < 4:
         raise ValueError("per_bucket_size must be >= 4")
 
-    rng = random.Random(seed)
     base_date = date(2025, 6, 12)
     banks: list[BankCandidateInput] = []
     ledgers: list[LedgerCandidateInput] = []

@@ -399,8 +399,8 @@ class Phase7StorageGovernanceTests(unittest.TestCase):
                 )
 
                 app = create_app()
-                from app.api.v1.imports import require_workspace_roles as _  # noqa: F401
                 from app.api.deps import get_workspace_context
+                from app.api.v1.imports import require_workspace_roles as _  # noqa: F401
 
                 # Unauthenticated call fails before DB dependency
                 unauth_client = TestClient(app, base_url="http://testserver")

@@ -68,9 +68,8 @@ def evaluate_end_to_end_benchmark(
     """Compute the Five-Pillar metrics and assert zero safety invariant violations."""
     banks = dataset.banks
     banks_by_id = {b.id: b for b in banks}
-    ledgers_by_id = {l.id: l for l in dataset.ledgers}
-    ai_ledgers_by_id = {l.id: l for l in dataset.ai_ledger_candidates}
-    det_by_bank: dict[str, MatchDecision] = {d.bank_line_id: d for d in det_result.decisions}
+ledgers_by_id = {ledger.id: ledger for ledger in dataset.ledgers}
+ai_ledgers_by_id = {ledger.id: ledger for ledger in dataset.ai_ledger_candidates}    det_by_bank: dict[str, MatchDecision] = {d.bank_line_id: d for d in det_result.decisions}
     obs_by_bank = det_result.evaluation_observability or {}
 
     competing_bank_ids = {

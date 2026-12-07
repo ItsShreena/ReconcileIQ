@@ -333,9 +333,9 @@ def _compute_dataset_hash(
                 "amount": str(l.amount),
                 "direction": l.direction,
                 "payment_status": l.payment_status,
-                "currency": l.currency,
+                "currency": ledger.currency,
             }
-            for l in ledgers
+for ledger in ledgers
         ],
         "rejected_pairs": sorted([list(p) for p in rejected_pairs]),
         "expected_det_auto": sorted(expected_det_auto.items()),
