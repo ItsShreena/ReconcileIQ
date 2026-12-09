@@ -1,4 +1,4 @@
-﻿"""Unit and FastAPI TestClient verification for Phase 7B hardening and Phase 7C governance."""
+"""Unit and FastAPI TestClient verification for Phase 7B hardening and Phase 7C governance."""
 from __future__ import annotations
 
 import hashlib
@@ -49,9 +49,7 @@ class Phase7LoggingAndConfigTests(unittest.TestCase):
     def test_redaction_filter_and_json_formatter_scrub_secrets(self) -> None:
         raw = (
             "Connecting postgresql+psycopg://admin:SuperSecret99!@db.internal:5432/reconcileiq "
-Get-Item -LiteralPath '.\tatus --short' |
-    Format-List Name, Length, Extension, CreationTime, LastWriteTime, Attributes
-    Select-Object Name, Length, CreationTime, LastWriteTime            "with Authorization: Bearer aaa.bbb.ccc and GEMINI_API_KEY=AIzaSyDummyKey1234567890123456"
+            "with Authorization: Bearer aaa.bbb.ccc and GEMINI_API_KEY=AIzaSyDummyKey1234567890123456"
         )
         scrubbed = redact_sensitive_text(raw)
         self.assertNotIn("SuperSecret99!", scrubbed)
