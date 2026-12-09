@@ -324,15 +324,15 @@ def _compute_dataset_hash(
         ],
         "ledgers": [
             {
-                "id": l.id,
-                "account_identifier": l.account_identifier,
-                "entry_identifier": l.entry_identifier,
-                "invoice_reference": l.invoice_reference,
-                "counterparty_name": l.counterparty_name,
-                "tx_date": l.tx_date.isoformat(),
-                "amount": str(l.amount),
-                "direction": l.direction,
-                "payment_status": l.payment_status,
+                "id": ledger.id,
+                "account_identifier": ledger.account_identifier,
+                "entry_identifier": ledger.entry_identifier,
+                "invoice_reference": ledger.invoice_reference,
+                "counterparty_name": ledger.counterparty_name,
+                "tx_date": ledger.tx_date.isoformat(),
+                "amount": str(ledger.amount),
+                "direction": ledger.direction,
+                "payment_status": ledger.payment_status,
                 "currency": ledger.currency,
             }
 for ledger in ledgers

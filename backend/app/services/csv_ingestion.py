@@ -136,7 +136,7 @@ def ingest_csv_statement(
                 if isinstance(r, NormalizedBankRow) and r.external_tx_id
             ]
             for batch in _chunked(explicit_ids):
-                rows = db.execute(
+                bank_rows = db.execute(
                     select(
                         BankLine.external_tx_id,
                         BankLine.account_identifier,
@@ -146,7 +146,7 @@ def ingest_csv_statement(
                         BankLine.external_tx_id.in_(batch),
                     )
                 ).all()
-                for ext_id, acct_id, r_hash in rows:
+                for ext_id, acct_id, r_hash in bank_rows:
                     if ext_id:
                         existing_explicit_hashes[
                             (ext_id, normalize_account_stream(acct_id))
@@ -167,7 +167,7 @@ def ingest_csv_statement(
                 if isinstance(r, NormalizedLedgerRow)
             ]
             for batch in _chunked(explicit_ids):
-                rows = db.execute(
+                ledger_rows = db.execute(
                     select(
                         LedgerEntry.entry_identifier,
                         LedgerEntry.account_identifier,
@@ -177,7 +177,7 @@ def ingest_csv_statement(
                         LedgerEntry.entry_identifier.in_(batch),
                     )
                 ).all()
-                for entry_id, acct_id, r_hash in rows:
+                for entry_id, acct_id, r_hash in ledger_rows:
                     existing_explicit_hashes[
                         (entry_id, normalize_account_stream(acct_id))
                     ].add(r_hash)

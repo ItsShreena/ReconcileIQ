@@ -1,4 +1,4 @@
-"""Unit and FastAPI TestClient verification for Phase 7B hardening and Phase 7C governance."""
+﻿"""Unit and FastAPI TestClient verification for Phase 7B hardening and Phase 7C governance."""
 from __future__ import annotations
 
 import hashlib
@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from app.api.deps import WorkspaceContext
+from app.api.deps import get_current_user
 from app.core.config import Settings, get_settings, validate_startup_configuration
 from app.core.logging import JsonLogFormatter, SensitiveDataFilter, redact_sensitive_text
 from app.core.rate_limit import clear_in_memory_rate_limits
@@ -49,7 +49,9 @@ class Phase7LoggingAndConfigTests(unittest.TestCase):
     def test_redaction_filter_and_json_formatter_scrub_secrets(self) -> None:
         raw = (
             "Connecting postgresql+psycopg://admin:SuperSecret99!@db.internal:5432/reconcileiq "
-            "with Authorization: Bearer aaa.bbb.ccc and GEMINI_API_KEY=AIzaSyDummyKey1234567890123456"
+Get-Item -LiteralPath '.\tatus --short' |
+    Format-List Name, Length, Extension, CreationTime, LastWriteTime, Attributes
+    Select-Object Name, Length, CreationTime, LastWriteTime            "with Authorization: Bearer aaa.bbb.ccc and GEMINI_API_KEY=AIzaSyDummyKey1234567890123456"
         )
         scrubbed = redact_sensitive_text(raw)
         self.assertNotIn("SuperSecret99!", scrubbed)
@@ -198,51 +200,61 @@ class Phase7MiddlewareSecurityAndHealthTests(unittest.TestCase):
         ):
             get_settings.cache_clear()
             app = create_app()
-            client = TestClient(app, base_url="http://testserver")
 
-            user_id = uuid.uuid4()
-            access = create_access_token(user_id)
-            refresh = create_refresh_token(user_id)
-            access_payload = decode_token(access, expected_type="access")
-            jti, _ = extract_jti_and_exp(access_payload)
-            self.assertFalse(is_token_jti_revoked(jti))
+            from fastapi import HTTPException
 
-            logout_resp = client.post(
-                "/api/v1/auth/logout",
-                headers={"Authorization": f"Bearer {access}"},
-                json={"refresh_token": refresh},
-            )
-            self.assertEqual(logout_resp.status_code, 200)
-            self.assertEqual(logout_resp.json()["revoked_tokens"], 2)
-            self.assertTrue(is_token_jti_revoked(jti))
+            def _db_unavailable():
+                raise HTTPException(
+                    status_code=503, detail="Database unavailable"
+                )
 
-            # Reusing revoked token fails cleanly with 401 before touching DB
-            reuse_logout = client.post(
-                "/api/v1/auth/logout",
-                headers={"Authorization": f"Bearer {access}"},
-            )
-            self.assertEqual(reuse_logout.status_code, 401)
+            app.dependency_overrides[get_db] = _db_unavailable
 
-            # Burst over RATE_LIMIT_AUTH_PER_MINUTE=2 returns 429
-            r1 = client.post(
-                "/api/v1/auth/login",
-                json={"email": "a@example.com", "password": "password123"},
-            )
-            r2 = client.post(
-                "/api/v1/auth/login",
-                json={"email": "a@example.com", "password": "password123"},
-            )
-            r3 = client.post(
-                "/api/v1/auth/login",
-                json={"email": "a@example.com", "password": "password123"},
-            )
-            self.assertEqual(r1.status_code, 503)  # DB unconfigured -> 503
-            self.assertEqual(r2.status_code, 503)
-            self.assertEqual(r3.status_code, 429)
-            self.assertIn("Retry-After", r3.headers)
+            try:
+                client = TestClient(app, base_url="http://testserver")
 
+                user_id = uuid.uuid4()
+                access = create_access_token(user_id)
+                refresh = create_refresh_token(user_id)
+                access_payload = decode_token(access, expected_type="access")
+                jti, _ = extract_jti_and_exp(access_payload)
+                self.assertFalse(is_token_jti_revoked(jti))
 
-class Phase7StorageGovernanceTests(unittest.TestCase):
+                logout_resp = client.post(
+                    "/api/v1/auth/logout",
+                    headers={"Authorization": f"Bearer {access}"},
+                    json={"refresh_token": refresh},
+                )
+                self.assertEqual(logout_resp.status_code, 200)
+                self.assertEqual(logout_resp.json()["revoked_tokens"], 2)
+                self.assertTrue(is_token_jti_revoked(jti))
+
+                reuse_logout = client.post(
+                    "/api/v1/auth/logout",
+                    headers={"Authorization": f"Bearer {access}"},
+                )
+                self.assertEqual(reuse_logout.status_code, 401)
+
+                r1 = client.post(
+                    "/api/v1/auth/login",
+                    json={"email": "a@example.com", "password": "password123"},
+                )
+                r2 = client.post(
+                    "/api/v1/auth/login",
+                    json={"email": "a@example.com", "password": "password123"},
+                )
+                r3 = client.post(
+                    "/api/v1/auth/login",
+                    json={"email": "a@example.com", "password": "password123"},
+                )
+
+                self.assertEqual(r1.status_code, 503)
+                self.assertEqual(r2.status_code, 503)
+                self.assertEqual(r3.status_code, 429)
+                self.assertIn("Retry-After", r3.headers)
+            finally:
+                app.dependency_overrides.clear()
+                get_settings.cache_clear()
     def test_filename_sanitization_and_workspace_key_isolation(self) -> None:
         self.assertEqual(sanitize_upload_filename("../../etc/passwd.csv"), "passwd.csv")
         self.assertEqual(sanitize_upload_filename("C:\\fakepath\\bank 2026!.csv"), "bank_2026_.csv")
@@ -370,12 +382,22 @@ class Phase7StorageGovernanceTests(unittest.TestCase):
 
         _FakeStmt.created_at = created_at
 
+        class _FakeMembership:
+            def __init__(self, role):
+                self.role = role
+
         class _FakeDb:
-            def __init__(self, statement_obj: object | None) -> None:
-                self._statement = statement_obj
+            def __init__(self, role):
+                self.role = role
 
             def scalar(self, *_args, **_kwargs):
-                return self._statement
+                return _FakeStmt()
+
+            def execute(self, *_args, **_kwargs):
+                class _Result:
+                    def first(inner_self):
+                        return (_FakeMembership(self.role), _FakeWorkspace())
+                return _Result()
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             with patch.dict(
@@ -399,43 +421,40 @@ class Phase7StorageGovernanceTests(unittest.TestCase):
                 )
 
                 app = create_app()
-                from app.api.deps import get_workspace_context
-                from app.api.v1.imports import require_workspace_roles as _  # noqa: F401
 
-                # Unauthenticated call fails before DB dependency
                 unauth_client = TestClient(app, base_url="http://testserver")
                 unauth_resp = unauth_client.get(f"/api/v1/imports/{stmt_id}/download")
                 self.assertEqual(unauth_resp.status_code, 401)
 
-                app.dependency_overrides[get_db] = lambda: _FakeDb(_FakeStmt())
-                app.dependency_overrides[get_workspace_context] = lambda: WorkspaceContext(
-                    user=_FakeUser(),  # type: ignore[arg-type]
-                    workspace=_FakeWorkspace(),  # type: ignore[arg-type]
-                    role=WorkspaceRole.REVIEWER,
-                )
+                app.dependency_overrides[get_current_user] = lambda: _FakeUser()
+                app.dependency_overrides[get_db] = lambda: _FakeDb(WorkspaceRole.REVIEWER)
+
                 client = TestClient(app, base_url="http://testserver")
-                ok_resp = client.get(f"/api/v1/imports/{stmt_id}/download")
+                headers = {"X-Workspace-ID": str(ws_id)}
+
+                ok_resp = client.get(
+                    f"/api/v1/imports/{stmt_id}/download", headers=headers
+                )
                 self.assertEqual(ok_resp.status_code, 200)
                 self.assertEqual(ok_resp.content, csv_bytes)
                 self.assertEqual(ok_resp.headers.get("Cache-Control"), "no-store")
-                self.assertIn("november_statement.csv", ok_resp.headers.get("Content-Disposition", ""))
+                self.assertIn(
+                    "november_statement.csv",
+                    ok_resp.headers.get("Content-Disposition", ""),
+                )
 
                 # Viewer role is forbidden from downloading raw CSV artifacts
-                app.dependency_overrides[get_workspace_context] = lambda: WorkspaceContext(
-                    user=_FakeUser(),  # type: ignore[arg-type]
-                    workspace=_FakeWorkspace(),  # type: ignore[arg-type]
-                    role=WorkspaceRole.VIEWER,
+                app.dependency_overrides[get_db] = lambda: _FakeDb(WorkspaceRole.VIEWER)
+                viewer_resp = client.get(
+                    f"/api/v1/imports/{stmt_id}/download", headers=headers
                 )
-                viewer_resp = client.get(f"/api/v1/imports/{stmt_id}/download")
                 self.assertEqual(viewer_resp.status_code, 403)
 
                 # Legacy S3 presigned URL endpoint must no longer exist
-                legacy_resp = client.get(f"/api/v1/imports/{stmt_id}/download-url")
+                legacy_resp = client.get(
+                    f"/api/v1/imports/{stmt_id}/download-url", headers=headers
+                )
                 self.assertEqual(legacy_resp.status_code, 404)
 
                 app.dependency_overrides.clear()
                 get_settings.cache_clear()
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -1,3 +1,4 @@
+
 # Hardened zero-cost Docker Compose topology for ReconcileIQ.
 # Startup order: postgres + redis (healthy) -> migrate (one-off alembic upgrade head) -> api + celery-worker -> frontend.
 # Optional monitoring services (Phase 7.3) remain disabled unless `--profile monitoring` is passed.

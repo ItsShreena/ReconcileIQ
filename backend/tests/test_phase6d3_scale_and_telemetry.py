@@ -176,7 +176,7 @@ class Phase6D3ScaleAndStressBenchmarkTests(unittest.TestCase):
 
         # Explicitly verify Stage 1 currency safety inside dense common-amount buckets
         det = run_deterministic_matching(ds.banks, ds.ledgers, rejected_pairs=ds.rejected_pairs)
-        ledgers_by_id = {l.id: l for l in ds.ledgers}
+        ledgers_by_id = {ledger.id: ledger for ledger in ds.ledgers}
         banks_by_id = {b.id: b for b in ds.banks}
         for dec in det.decisions:
             if dec.ledger_entry_id is not None:

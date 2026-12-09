@@ -29,8 +29,13 @@ RUN npm run build
 # Stage 2: Serve static files through Nginx
 FROM nginxinc/nginx-unprivileged:stable-alpine AS runtime
 
+ARG VITE_APP_VERSION=0.3.0
+LABEL org.opencontainers.image.version="${VITE_APP_VERSION}"
+
 COPY infrastructure/nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/dist /usr/share/nginx/html
+
+USER 101
 
 EXPOSE 8080
 

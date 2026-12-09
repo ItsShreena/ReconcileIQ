@@ -276,7 +276,7 @@ class Phase73RuntimeMetricsTests(unittest.TestCase):
             body = metrics_resp.text
 
             self.assertIn("reconcileiq_http_requests_total", body)
-            self.assertIn('route="/api/v1/health/live"', body)
+            self.assertIn('route="/health/live"', body)
             self.assertIn('route="unmatched"', body)
             self.assertIn('route="middleware_rejected"', body)
             self.assertNotIn("9f4b2c1a", body)

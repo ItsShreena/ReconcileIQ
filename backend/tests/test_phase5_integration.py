@@ -281,7 +281,7 @@ def test_workspace_decision_reason_policy_settings_audit_enforcement_and_rbac() 
                     row_hash=hashlib.sha256(f"br-{tag}-{uuid.uuid4()}".encode()).hexdigest(),
                     reconciliation_status=bank_status,
                 )
-                l = LedgerEntry(
+                ledger = LedgerEntry(
                     workspace_id=ws.id,
                     statement_id=ledger_stmt.id,
                     entry_identifier=f"LED-{tag}",
@@ -296,12 +296,12 @@ def test_workspace_decision_reason_policy_settings_audit_enforcement_and_rbac() 
                     content_hash=hashlib.sha256(f"l-{tag}-{uuid.uuid4()}".encode()).hexdigest(),
                     row_hash=hashlib.sha256(f"lr-{tag}-{uuid.uuid4()}".encode()).hexdigest(),
                 )
-                db.add_all([b, l])
+                db.add_all([b, ledger])
                 db.flush()
                 m = Match(
                     workspace_id=ws.id,
                     bank_line_id=b.id,
-                    ledger_entry_id=l.id,
+                    ledger_entry_id=ledger.id,
                     match_stage=stage,
                     status=status_val,
                     confidence_score=Decimal("88.00"),

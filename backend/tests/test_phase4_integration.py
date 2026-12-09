@@ -151,8 +151,7 @@ def test_phase4_ai_pipeline_advisory_only_idempotency_fallback_and_workspace_iso
             failed_logs = db.scalars(
                 select(AISuggestionLog).where(AISuggestionLog.run_id == completed.id)
             ).all()
-            assert any(l.status == AISuggestionStatus.FAILED for l in failed_logs)
-
+            assert any(log.status == AISuggestionStatus.FAILED for log in failed_logs)
             # 2. Successful mocked Gemini disambiguation produces AI_SUGGESTED (never CONFIRMED)
             def _valid_ai(payload, _call):
                 bank_id = payload["bank_transaction"]["bank_line_id"]
