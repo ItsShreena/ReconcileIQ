@@ -27,7 +27,11 @@ ENV VITE_BUILD_DATE=${VITE_BUILD_DATE}
 RUN npm run build
 
 # Stage 2: Serve static files through Nginx
-FROM nginxinc/nginx-unprivileged:stable-alpine AS runtime
+FROM nginx/nginx-unprivileged:alpine3.24 AS runtime
+
+USER root
+RUN apk update && apk upgrade --no-cache busybox busybox-binsh ssl_client
+USER 101
 
 ARG VITE_APP_VERSION=0.3.0
 LABEL org.opencontainers.image.version="${VITE_APP_VERSION}"
