@@ -95,6 +95,7 @@ def _seed_pair_fixture(
         ws = Workspace(
             id=ws_id,
             name=f"P6D3 Concurrency WS {ws_id.hex[:6]}",
+            business_name=f"P6D3 Test Business {ws_id.hex[:6]}",
             require_2fa_for_confirm=False,
         )
         db.add_all([user, ws])
@@ -356,8 +357,10 @@ class Phase6D3PostgreSQLConcurrencyTests(unittest.TestCase):
 
         try:
             with ThreadPoolExecutor(max_workers=2) as pool:
-                r1 = pool.submit(_run_confirm).result(timeout=15)
-                r2 = pool.submit(_run_manual).result(timeout=15)
+                f1 = pool.submit(_run_confirm)
+                f2 = pool.submit(_run_manual)
+                r1 = f1.result(timeout=15)
+                r2 = f2.result(timeout=15)
 
             outcomes = [r1, r2]
             winners = [o for o in outcomes if o[0] == "ok"]
@@ -510,8 +513,10 @@ class Phase6D3PostgreSQLConcurrencyTests(unittest.TestCase):
                         return ("http_error", exc.status_code)
 
             with ThreadPoolExecutor(max_workers=2) as pool:
-                r1 = pool.submit(_create, "same-key-6d3").result(timeout=15)
-                r2 = pool.submit(_create, "same-key-6d3").result(timeout=15)
+                f1 = pool.submit(_create, "same-key-6d3")
+                f2 = pool.submit(_create, "same-key-6d3")
+                r1 = f1.result(timeout=15)
+                r2 = f2.result(timeout=15)
 
             self.assertEqual(r1[0], "ok")
             self.assertEqual(r2[0], "ok")

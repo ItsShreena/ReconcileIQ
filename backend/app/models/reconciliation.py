@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sqlalchemy as sa
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
@@ -180,11 +181,13 @@ class Statement(Base):
 
     __tablename__ = "statements"
     __table_args__ = (
-        UniqueConstraint(
+        Index(
+            "uq_statement_workspace_source_sha256_stream",
             "workspace_id",
             "source_type",
             "file_sha256",
-            name="uq_statement_workspace_source_sha256",
+            sa.text("COALESCE(source_stream, '')"),
+            unique=True,
         ),
         Index("ix_statements_workspace_created", "workspace_id", "created_at"),
     )

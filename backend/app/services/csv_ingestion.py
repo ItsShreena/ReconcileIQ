@@ -73,6 +73,7 @@ def ingest_csv_statement(
             Statement.workspace_id == workspace.id,
             Statement.source_type == source_type,
             Statement.file_sha256 == file_sha256,
+            Statement.source_stream == clean_stream,
         )
     )
     if existing_statement:

@@ -141,10 +141,21 @@ class Phase7MiddlewareSecurityAndHealthTests(unittest.TestCase):
         self.assertEqual(live.json()["status"], "alive")
 
         # Readiness probe returns 503 degraded when DB/Redis are not reachable
-        degraded = client.get("/api/v1/health/ready")
+
+        with (
+            patch(
+                "app.api.v1.router.probe_database",
+                return_value=DatabaseProbeResult(False, False, None, "unavailable"),
+            ),
+            patch(
+                "app.api.v1.router.probe_redis",
+                return_value=RedisProbeResult(False, False, None, "unavailable"),
+            ),
+        ):
+            degraded = client.get("/api/v1/health/ready")
+
         self.assertEqual(degraded.status_code, 503)
         self.assertEqual(degraded.json()["status"], "degraded")
-
         # Readiness probe returns 200 ready when probes pass
         with (
             patch(
@@ -194,9 +205,13 @@ class Phase7MiddlewareSecurityAndHealthTests(unittest.TestCase):
                 "ENVIRONMENT": "test",
                 "JWT_SECRET_KEY": "test-only-signing-secret-with-sufficient-length",
                 "RATE_LIMIT_AUTH_PER_MINUTE": "2",
+                "REDIS_URL": "",
             },
         ):
             get_settings.cache_clear()
+            from app.core.rate_limit import clear_in_memory_rate_limits
+
+            clear_in_memory_rate_limits()
             app = create_app()
 
             from fastapi import HTTPException
