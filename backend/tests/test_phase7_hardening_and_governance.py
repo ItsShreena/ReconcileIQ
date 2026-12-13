@@ -49,12 +49,12 @@ class Phase7LoggingAndConfigTests(unittest.TestCase):
     def test_redaction_filter_and_json_formatter_scrub_secrets(self) -> None:
         raw = (
             "Connecting postgresql+psycopg://admin:SuperSecret99!@db.internal:5432/reconcileiq "
-            "with Authorization: Bearer aaa.bbb.ccc and GEMINI_API_KEY=AIzaSyDummyKey1234567890123456"
+            "with Authorization: Bearer aaa.bbb.ccc and GEMINI_API_KEY=TEST_GEMINI_KEY_PLACEHOLDER"
         )
         scrubbed = redact_sensitive_text(raw)
         self.assertNotIn("SuperSecret99!", scrubbed)
         self.assertNotIn("aaa.bbb.ccc", scrubbed)
-        self.assertNotIn("AIzaSyDummyKey1234567890123456", scrubbed)
+        self.assertNotIn("TEST_GEMINI_KEY_PLACEHOLDER", scrubbed)
         self.assertIn("***REDACTED***", scrubbed)
 
         record = logging.LogRecord(
