@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-import sqlalchemy as sa
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum as PyEnum
 from typing import Any
 
+import sqlalchemy as sa
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
