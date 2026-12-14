@@ -95,6 +95,7 @@ def _seed_pair_fixture(
         ws = Workspace(
             id=ws_id,
             name=f"P6D3 Concurrency WS {ws_id.hex[:6]}",
+            business_name=f"P6D3 Test Business {ws_id.hex[:6]}",
             require_2fa_for_confirm=False,
         )
         db.add_all([user, ws])
@@ -241,6 +242,7 @@ class Phase6D3PostgreSQLConcurrencyTests(unittest.TestCase):
     def test_a_reject_vs_confirm_single_winner_and_consistent_audit(self) -> None:
         from fastapi import HTTPException
         from sqlalchemy import select, text
+
         from app.models.reconciliation import AuditEvent, BankLine, LedgerEntry, Match, MatchStatus
         from app.services.reconciliation_service import confirm_match, reject_match
 
@@ -313,6 +315,7 @@ class Phase6D3PostgreSQLConcurrencyTests(unittest.TestCase):
     def test_b_manual_match_vs_confirm_prevents_duplicate_active_ledger_assignment(self) -> None:
         from fastapi import HTTPException
         from sqlalchemy import select, text
+
         from app.models.reconciliation import LedgerEntry, Match, MatchStatus
         from app.services.reconciliation_service import confirm_match, create_manual_match
 
@@ -354,8 +357,10 @@ class Phase6D3PostgreSQLConcurrencyTests(unittest.TestCase):
 
         try:
             with ThreadPoolExecutor(max_workers=2) as pool:
-                r1 = pool.submit(_run_confirm).result(timeout=15)
-                r2 = pool.submit(_run_manual).result(timeout=15)
+                f1 = pool.submit(_run_confirm)
+                f2 = pool.submit(_run_manual)
+                r1 = f1.result(timeout=15)
+                r2 = f2.result(timeout=15)
 
             outcomes = [r1, r2]
             winners = [o for o in outcomes if o[0] == "ok"]
@@ -383,7 +388,9 @@ class Phase6D3PostgreSQLConcurrencyTests(unittest.TestCase):
 
     def test_c_execute_ai_vs_confirm_never_overwrites_confirmed_match(self) -> None:
         import json
+
         from sqlalchemy import select, text
+
         from app.models.reconciliation import ImportStatus, Match, MatchStatus, ReconciliationRun
         from app.services.ai_reconciliation_service import execute_ai_reconciliation_run
         from app.services.reconciliation_service import confirm_match
@@ -476,7 +483,8 @@ class Phase6D3PostgreSQLConcurrencyTests(unittest.TestCase):
     def test_d_concurrent_runs_idempotency_and_active_workspace_conflict(self) -> None:
         from fastapi import HTTPException
         from sqlalchemy import select, text
-        from app.models.reconciliation import ReconciliationRun, Workspace
+
+        from app.models.reconciliation import Workspace
         from app.services.reconciliation_service import (
             create_pending_reconciliation_run,
             execute_reconciliation_run,
@@ -505,8 +513,10 @@ class Phase6D3PostgreSQLConcurrencyTests(unittest.TestCase):
                         return ("http_error", exc.status_code)
 
             with ThreadPoolExecutor(max_workers=2) as pool:
-                r1 = pool.submit(_create, "same-key-6d3").result(timeout=15)
-                r2 = pool.submit(_create, "same-key-6d3").result(timeout=15)
+                f1 = pool.submit(_create, "same-key-6d3")
+                f2 = pool.submit(_create, "same-key-6d3")
+                r1 = f1.result(timeout=15)
+                r2 = f2.result(timeout=15)
 
             self.assertEqual(r1[0], "ok")
             self.assertEqual(r2[0], "ok")
@@ -549,7 +559,6 @@ class Phase6D3CeleryRedisIntegrationTests(unittest.TestCase):
             self.assertEqual(dialect, "postgresql", f"PostgreSQL required, got dialect={dialect!r}")
 
     def test_duplicate_task_delivery_and_redis_lock_cleanup(self) -> None:
-        from sqlalchemy import select
         from app.models.reconciliation import ImportStatus, ReconciliationRun
         from app.workers.tasks import _redis_run_lock, run_reconciliation_task
 

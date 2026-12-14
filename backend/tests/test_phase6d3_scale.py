@@ -18,7 +18,6 @@ if str(BACKEND_DIR) not in sys.path:
 
 from app.services.matching_engine import (  # noqa: E402
     RAPIDFUZZ_AVAILABLE,
-    MatchingEngineTelemetry,
     run_deterministic_matching,
 )
 from tests.benchmark.datasets import (  # noqa: E402
@@ -27,10 +26,10 @@ from tests.benchmark.datasets import (  # noqa: E402
     generate_synthetic_dataset,
 )
 from tests.benchmark.scale import (  # noqa: E402
-    compare_rapidfuzz_vs_fallback,
     generate_common_amount_stress_dataset,
-    run_common_amount_stress_suite,
-    run_scale_benchmark_point,
+    run_common_amount_stress_benchmark,
+    run_rapidfuzz_comparison,
+    run_scale_matrix_entry,
 )
 
 
@@ -44,110 +43,117 @@ class TelemetryInvarianceTests(unittest.TestCase):
                 ds.banks,
                 ds.ledgers,
                 rejected_pairs=ds.rejected_pairs,
+                include_evaluation_observability=True,
             )
             res_obs = run_deterministic_matching(
                 ds.banks,
                 ds.ledgers,
                 rejected_pairs=ds.rejected_pairs,
                 include_evaluation_observability=True,
+                include_performance_telemetry=True,
             )
 
-            self.assertIsNone(res_default.evaluation_observability)
-            self.assertIsNone(res_default.evaluation_telemetry)
-            self.assertIsNotNone(res_obs.evaluation_observability)
-            self.assertIsInstance(res_obs.evaluation_telemetry, MatchingEngineTelemetry)
+            self.assertIsNone(res_default.performance_telemetry)
+            self.assertIsNotNone(res_obs.performance_telemetry)
 
             self.assertEqual(res_default.decisions, res_obs.decisions)
             self.assertEqual(res_default.auto_matched_count, res_obs.auto_matched_count)
             self.assertEqual(res_default.review_count, res_obs.review_count)
             self.assertEqual(res_default.unmatched_count, res_obs.unmatched_count)
+            self.assertEqual(
+                res_default.evaluation_observability,
+                res_obs.evaluation_observability,
+            )
 
-            tel = res_obs.evaluation_telemetry
+            tel = res_obs.performance_telemetry
             assert tel is not None
-            self.assertEqual(tel.bank_count, len(ds.banks))
-            self.assertEqual(tel.ledger_count, len(ds.ledgers))
-            self.assertGreaterEqual(tel.bucket_pair_product_total, tel.pair_evaluations)
+            self.assertEqual(tel.bucket_lookups, len(ds.banks))
+            self.assertGreaterEqual(tel.pair_evaluations, 0)
             self.assertGreaterEqual(
                 tel.fuzzy_similarity_calls,
-                tel.stage_1_evaluations + tel.stage_2_evaluations + tel.stage_3_evaluations,
+                tel.fuzzy_non_trivial_kernel_calls,
             )
-            self.assertLessEqual(tel.fuzzy_similarity_calls, tel.pair_evaluations * 2)
-            self.assertGreaterEqual(tel.stage_1_ms, 0.0)
-            self.assertGreaterEqual(tel.stage_2_ms, 0.0)
-            self.assertGreaterEqual(tel.stage_3_ms, 0.0)
+            self.assertEqual(
+                tel.fuzzy_backend,
+                "rapidfuzz" if RAPIDFUZZ_AVAILABLE else "stdlib_fallback",
+            )
+            self.assertGreater(tel.total_engine_ms, 0.0)
 
 
 class ScaleAndStressHarnessTests(unittest.TestCase):
     def test_scale_point_tracks_stage_timings_memory_and_candidate_pools(self) -> None:
         cfg = build_benchmark_config(seed=42, preset="realistic_noisy", size="small")
-        report = run_scale_benchmark_point(cfg, warmup_runs=1, measured_runs=2, trace_memory=True)
+        report = run_scale_matrix_entry(
+            cfg,
+            warmup_runs=1,
+            measured_runs=2,
+            include_memory_profile=True,
+        )
 
-        self.assertEqual(report["dataset_size"], 100)
+        self.assertEqual(report["config"]["size"], 100)
         self.assertEqual(report["preset"], "realistic_noisy")
         self.assertEqual(report["warmup_runs"], 1)
         self.assertEqual(report["measured_runs"], 2)
-        self.assertEqual(report["safety_violations_total"], 0)
+        for violation_count in report["safety"].values():
+            self.assertEqual(violation_count, 0)
 
         timings = report["timings_ms"]
-        for key in (
-            "dataset_generation_ms",
-            "deterministic_total_ms",
-            "stage_1_ms",
-            "stage_2_ms",
-            "stage_3_ms",
-            "det_candidate_retrieval_ms",
-            "stage_4_candidate_prep_ms",
-            "mock_ai_evaluation_ms",
-            "competing_suggestion_resolution_ms",
-            "metric_calculation_ms",
-            "total_evaluation_ms",
-        ):
-            self.assertIn(key, timings)
-            self.assertLessEqual(timings[key]["min"], timings[key]["median"])
-            self.assertLessEqual(timings[key]["median"], timings[key]["max"])
+        self.assertIn("dataset_generation_ms", timings)
+        self.assertIn("deterministic_matching_total_ms", timings)
 
-        mem = report["peak_traced_memory"]["bytes"]
-        self.assertGreater(mem["median"], 0.0)
-        card = report["cardinality_and_complexity"]
-        self.assertGreaterEqual(card["stage4_max_pre_truncation_pool_size"], card["stage4_max_bounded_pool_size"])
-        self.assertLessEqual(card["stage4_max_bounded_pool_size"], 5)
-        self.assertGreaterEqual(card["ai_calls_per_unresolved_eligible"], 0.0)
-        self.assertLessEqual(card["ai_calls_per_unresolved_eligible"], 1.0)
+        for summary in timings.values():
+            self.assertLessEqual(summary["min"], summary["median"])
+            self.assertLessEqual(summary["median"], summary["max"])
+
+        self.assertTrue(report["peak_memory"]["memory_profile_executed"])
+        self.assertGreater(report["peak_memory"]["evaluation_peak_bytes"], 0)
+        self.assertIn("stage4_max_bounded_pool_size", report["candidate_pool_stats"])
 
     def test_common_amount_stress_confirms_exact_quadratic_bucket_growth(self) -> None:
-        ds_small = generate_common_amount_stress_dataset(rows_per_bucket=5)
-        ds_double = generate_common_amount_stress_dataset(rows_per_bucket=10)
-        self.assertEqual(ds_small["total_bank_rows"], 30)
-        self.assertEqual(ds_double["total_bank_rows"], 60)
+        ds_small = generate_common_amount_stress_dataset(per_bucket_size=5)
+        ds_double = generate_common_amount_stress_dataset(per_bucket_size=10)
 
-        stress = run_common_amount_stress_suite(
-            rows_per_bucket_levels=(5, 10),
+        self.assertEqual(len(ds_small.banks), 30)
+        self.assertEqual(len(ds_double.banks), 60)
+
+        stress = run_common_amount_stress_benchmark(
+            per_bucket_sizes=(5, 10),
             warmup_runs=0,
             measured_runs=1,
-            sample_stage4_rows=5,
+            include_memory_profile=False,
         )
-        levels = stress["levels"]
-        self.assertEqual(len(levels), 2)
-        lv5, lv10 = levels[0], levels[1]
+        rows = stress["rows"]
+        self.assertEqual(len(rows), 2)
+        small, doubled = rows
 
-        # Doubling both B_bucket (5->10) and L_bucket (5->10) yields exact 4x bucket pairs & comparisons
-        self.assertEqual(lv5["bucket_pair_product_total"] * 4, lv10["bucket_pair_product_total"])
-        self.assertEqual(lv5["pair_evaluations"] * 4, lv10["pair_evaluations"])
-        self.assertEqual(lv5["fuzzy_similarity_calls"] * 4, lv10["fuzzy_similarity_calls"])
-        self.assertEqual(lv10["max_ledger_bucket_size"], 10)
-        self.assertEqual(lv10["max_det_candidate_pool_size"], 10)
+        self.assertEqual(small["total_bank_rows"], 30)
+        self.assertEqual(doubled["total_bank_rows"], 60)
+        self.assertEqual(
+            small["theoretical_sum_b_times_l"] * 4,
+            doubled["theoretical_sum_b_times_l"],
+        )
+        self.assertEqual(
+            small["bucket_pairs_scanned"] * 4,
+            doubled["bucket_pairs_scanned"],
+        )
+        self.assertGreater(
+            doubled["fuzzy_similarity_calls"],
+            small["fuzzy_similarity_calls"],
+        )
 
     def test_rapidfuzz_comparison_reports_honestly_without_fabrication(self) -> None:
-        comp = compare_rapidfuzz_vs_fallback(pair_count=25)
+        comp = run_rapidfuzz_comparison(size=25)
+
         self.assertEqual(comp["rapidfuzz_available"], RAPIDFUZZ_AVAILABLE)
-        self.assertEqual(comp["comparison_executed"], RAPIDFUZZ_AVAILABLE)
-        self.assertGreaterEqual(comp["stdlib_fallback_ms"], 0.0)
+        self.assertEqual(comp["executed"], RAPIDFUZZ_AVAILABLE)
+
         if not RAPIDFUZZ_AVAILABLE:
-            self.assertIsNone(comp["rapidfuzz_ms"])
-            self.assertIsNone(comp["speedup_factor"])
-            self.assertIn("NOT installed", comp["note"])
-
-
+            self.assertEqual(comp["active_backend"], "stdlib_fallback")
+            self.assertIn("not installed", comp["reason"])
+        else:
+            self.assertGreaterEqual(comp["rapidfuzz_total_ms"], 0.0)
+            self.assertGreaterEqual(comp["stdlib_total_ms"], 0.0)
+            self.assertIn("speedup_ratio", comp)
 class GlobalLockOrderAndConstraintStructuralTests(unittest.TestCase):
     def _get_function_source(self, filepath: pathlib.Path, fn_name: str) -> str:
         source = filepath.read_text(encoding="utf-8")

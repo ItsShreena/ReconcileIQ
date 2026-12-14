@@ -25,7 +25,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
       - name: Set up Node.js
-        uses: actions/setup-node@60edb593453397854f8584f50b21703110975629 # v4.4.0
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
           cache: "npm"
@@ -103,7 +103,7 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Node.js
-        uses: actions/setup-node@60edb593453397854f8584f50b21703110975629 # v4.4.0
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
           cache: "npm"
@@ -123,7 +123,7 @@ jobs:
       - name: Run pip-audit against resolved backend dependencies
         working-directory: backend
         run: |
-          python -m pip install --upgrade pip pip-audit
+          python -m pip install --upgrade pip "setuptools>=84.1.0" pip-audit
           python -m pip install -e . -c constraints.txt
           pip-audit --skip-editable
 
@@ -139,10 +139,15 @@ jobs:
           sudo install -m 0755 "${TMP_DIR}/gitleaks" /usr/local/bin/gitleaks
           rm -rf "${TMP_DIR}"
 
-      - name: Scan git history and working tree with Gitleaks
+      - name: Scan git history and tracked repository files with Gitleaks
         run: |
           gitleaks git --redact --no-banner
-          gitleaks dir . --redact --no-banner
+
+          SCAN_DIR="$(mktemp -d)"
+          trap 'rm -rf "$SCAN_DIR"' EXIT
+
+          git archive HEAD | tar -x -C "$SCAN_DIR"
+          gitleaks dir "$SCAN_DIR" --redact --no-banner
 
       - name: Scan repository filesystem, IaC, and dependencies with Trivy
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0

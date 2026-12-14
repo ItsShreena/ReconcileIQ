@@ -234,7 +234,7 @@ class RemediationProxyDependencyGeminiAndDocsPureTests(unittest.TestCase):
 
         dockerfile_text = (BACKEND_ROOT / "Dockerfile").read_text(encoding="utf-8")
         self.assertIn("COPY pyproject.toml constraints.txt ./", dockerfile_text)
-        self.assertIn("pip install -c constraints.txt .", dockerfile_text)
+        self.assertIn("pip install --no-cache-dir --constraint constraints.txt .", dockerfile_text)
         self.assertNotIn('"--forwarded-allow-ips", "*"', dockerfile_text)
         self.assertIn("127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1", dockerfile_text)
 

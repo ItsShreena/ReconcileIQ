@@ -236,6 +236,7 @@ def execute_reconciliation_run(db: Session, run_id: uuid.UUID) -> Reconciliation
                     )
                     .order_by(Match.id.asc())
                     .with_for_update()
+                    .execution_options(populate_existing=True)
                 ).all()
             )
             if stale_match_ids:
@@ -511,6 +512,7 @@ def confirm_match(
                 )
                 .order_by(Match.id.asc())
                 .with_for_update()
+                .execution_options(populate_existing=True)
             ).all()
         )
 
@@ -626,7 +628,7 @@ def confirm_match(
                     if competing_bank and competing_bank.reconciliation_status in (
                         BankLineStatus.NEEDS_REVIEW,
                         BankLineStatus.AI_SUGGESTED,
-                    ):
+                 ):
                         competing_bank.reconciliation_status = BankLineStatus.UNMATCHED
                         released_bank_line_ids.append(str(competing_bank.id))
                 if open_m.status in (MatchStatus.NEEDS_REVIEW, MatchStatus.AI_SUGGESTED) or open_m.ledger_entry_id is not None:
@@ -715,6 +717,7 @@ def reject_match(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="Unmatched records without a ledger candidate cannot be rejected.",
             )
+        initial_status = initial.status
 
         bank = db.scalar(
             select(BankLine)
@@ -742,6 +745,7 @@ def reject_match(
             .where(Match.id == match_id, Match.workspace_id == workspace_id)
             .order_by(Match.id.asc())
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
         if not match:
             raise HTTPException(
@@ -760,6 +764,14 @@ def reject_match(
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Match has already been rejected.",
+            )
+        if (
+            initial_status != MatchStatus.CONFIRMED
+            and match.status == MatchStatus.CONFIRMED
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Match was confirmed by a concurrent action.",
             )
 
         workspace_policy = db.scalar(
@@ -953,7 +965,7 @@ def create_manual_match(
                     if competing_bank and competing_bank.reconciliation_status in (
                         BankLineStatus.NEEDS_REVIEW,
                         BankLineStatus.AI_SUGGESTED,
-                    ):
+                 ):
                         competing_bank.reconciliation_status = BankLineStatus.UNMATCHED
                         released_bank_line_ids.append(str(competing_bank.id))
                 db.delete(open_m)

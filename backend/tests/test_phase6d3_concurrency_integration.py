@@ -182,7 +182,7 @@ def _make_ledger_entry(
     from app.models.reconciliation import LedgerEntry, LedgerPaymentStatus, TransactionDirection
 
     direction = TransactionDirection.CREDIT if amount > 0 else TransactionDirection.DEBIT
-    l = LedgerEntry(
+    ledger = LedgerEntry(
         id=ledger_id or uuid.uuid4(),
         workspace_id=ws_id,
         statement_id=stmt_id,
@@ -199,9 +199,9 @@ def _make_ledger_entry(
         content_hash=hashlib.sha256(f"l-{tag}-{uuid.uuid4()}".encode()).hexdigest(),
         row_hash=hashlib.sha256(f"lr-{tag}-{uuid.uuid4()}".encode()).hexdigest(),
     )
-    db.add(l)
+    db.add(ledger)
     db.flush()
-    return l
+    return ledger
 
 
 @pytest.mark.skipif(not _has_postgres_env(), reason=_PG_SKIP_REASON)
@@ -826,7 +826,7 @@ def test_celery_redis_worker_locks_redelivery_retries_and_idempotent_ai_logs() -
             def generate_disambiguation_json(self, payload: dict[str, Any]) -> str:
                 self.calls += 1
                 if self.calls == 1:
-                    raise GeminiTimeoutError("TIMEOUT", "Simulated transient Gemini timeout.")
+                    raise GeminiTimeoutError("Simulated transient Gemini timeout.")
                 return json.dumps(
                     {
                         "bank_line_id": payload["bank_transaction"]["bank_line_id"],
