@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import inspect
 import os
 import sys
 import tempfile
@@ -12,7 +13,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, PropertyMock, patch
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_ROOT = REPO_ROOT / "backend"
@@ -41,13 +42,15 @@ from app.services.storage import (  # noqa: E402
 try:  # pragma: no cover - optional only in minimal stdlib-only environments
     from fastapi.testclient import TestClient
 
-    from app.api.deps import WorkspaceContext, get_workspace_context
+    from app.api.deps import WorkspaceContext
     from app.core.config import Settings, get_settings, validate_startup_configuration
-    from app.core.rate_limit import clear_in_memory_rate_limits, extract_client_ip
+    from app.core.rate_limit import RateLimitResult, clear_in_memory_rate_limits, extract_client_ip
     from app.core.security import hash_password, verify_password
     from app.db.base import get_db
     from app.main import create_app
-    from app.models.reconciliation import ImportSourceType, WorkspaceRole
+    from app.api.v1.imports import create_csv_import
+    from app.api.v1.reconciliations import trigger_ai_assist_stage
+    from app.models.reconciliation import ImportSourceType, WorkspaceRole, WorkspaceMembership
     from app.services.csv_ingestion import ingest_csv_statement
 
     FULL_BACKEND_AVAILABLE = True
@@ -241,14 +244,14 @@ class RemediationProxyDependencyGeminiAndDocsPureTests(unittest.TestCase):
     def test_backend_constraints_and_pyproject_pin_passlib_bcrypt(self) -> None:
         pyproject_text = (BACKEND_ROOT / "pyproject.toml").read_text(encoding="utf-8")
         self.assertIn('version = "0.3.0"', pyproject_text)
-        self.assertIn('"passlib[bcrypt]==1.7.4"', pyproject_text)
-        self.assertIn('"bcrypt>=4.0.1,<4.1.0"', pyproject_text)
+        self.assertIn('"passlib[bcrypt]==1.9.6"', pyproject_text)
+        self.assertIn('"bcrypt>=4.0.1,<5.2.0"', pyproject_text)
 
         constraints_path = BACKEND_ROOT / "constraints.txt"
         self.assertTrue(constraints_path.is_file())
         constraints_text = constraints_path.read_text(encoding="utf-8")
-        self.assertIn("passlib==1.7.4", constraints_text)
-        self.assertIn("bcrypt==4.0.1", constraints_text)
+        self.assertIn("passlib==1.9.6", constraints_text)
+        self.assertIn("bcrypt==5.1.0", constraints_text)
         # pip constraints files must not include extras syntax [extra]
         for line in constraints_text.splitlines():
             stripped = line.strip()
@@ -411,19 +414,39 @@ class RemediationFullBackendTests(unittest.TestCase):
                 get_settings.cache_clear()
                 app = create_app()
                 client = TestClient(app, base_url="http://testserver")
-                for idx in range(2):
-                    r = client.post(
-                        "/api/v1/auth/login",
-                        headers={"X-Forwarded-For": f"203.0.113.{idx + 10}"},
-                        json={"email": "u@example.com", "password": "password123"},
-                    )
-                    self.assertEqual(r.status_code, 503)
-                blocked = client.post(
-                    "/api/v1/auth/login",
-                    headers={"X-Forwarded-For": "203.0.113.99"},
-                    json={"email": "u@example.com", "password": "password123"},
-                )
-                self.assertEqual(blocked.status_code, 429)
+                with patch.object(
+                    Settings,
+                    "is_deployed_environment",
+                    new_callable=PropertyMock,
+                    return_value=True,
+                ):
+                    with patch(
+                        "app.core.rate_limit._check_redis_limit",
+                        side_effect=[
+                            ConnectionError("Simulated Redis outage"),
+                            ConnectionError("Simulated Redis outage"),
+                            RateLimitResult(
+                                allowed=False,
+                                limit=2,
+                                remaining=0,
+                                retry_after_seconds=60,
+                            ),
+                        ],
+                    ):
+                        for idx in range(2):
+                            r = client.post(
+                                "/api/v1/auth/login",
+                                headers={"X-Forwarded-For": f"203.0.113.{idx + 10}"},
+                                json={"email": "u@example.com", "password": "password123"},
+                            )
+                            self.assertEqual(r.status_code, 503)
+
+                        blocked = client.post(
+                            "/api/v1/auth/login",
+                            headers={"X-Forwarded-For": "203.0.113.99"},
+                            json={"email": "u@example.com", "password": "password123"},
+                        )
+                        self.assertEqual(blocked.status_code, 429)
 
     def test_ingest_csv_statement_atomicity_rollback_and_compensating_delete(self) -> None:
         ws = SimpleNamespace(id=uuid.uuid4(), date_format="YYYY-MM-DD")
@@ -543,10 +566,16 @@ class RemediationFullBackendTests(unittest.TestCase):
             get_settings.cache_clear()
             app = create_app()
             app.dependency_overrides[get_db] = lambda: fake_db
-            app.dependency_overrides[get_workspace_context] = lambda: WorkspaceContext(
+            app.dependency_overrides[
+                inspect.signature(create_csv_import).parameters["ctx"].default.dependency
+            ] = lambda: WorkspaceContext(
                 user=user,  # type: ignore[arg-type]
                 workspace=ws,  # type: ignore[arg-type]
-                role=WorkspaceRole.ACCOUNTANT,
+                membership=WorkspaceMembership(
+                    user_id=user.id,
+                    workspace_id=ws.id,
+                    role=WorkspaceRole.ACCOUNTANT,
+                ),
             )
             client = TestClient(app, base_url="http://testserver")
 
@@ -599,10 +628,16 @@ class RemediationFullBackendTests(unittest.TestCase):
             get_settings.cache_clear()
             app = create_app()
             app.dependency_overrides[get_db] = lambda: MagicMock()
-            app.dependency_overrides[get_workspace_context] = lambda: WorkspaceContext(
+            app.dependency_overrides[
+                inspect.signature(trigger_ai_assist_stage).parameters["ctx"].default.dependency
+            ] = lambda: WorkspaceContext(
                 user=user,  # type: ignore[arg-type]
                 workspace=ws,  # type: ignore[arg-type]
-                role=WorkspaceRole.OWNER,
+                membership=WorkspaceMembership(
+                    user_id=user.id,
+                    workspace_id=ws.id,
+                    role=WorkspaceRole.OWNER,
+                ),
             )
             client = TestClient(app, base_url="http://testserver")
             resp = client.post(f"/api/v1/reconciliations/{run_id}/ai-assist")
