@@ -241,13 +241,13 @@ class RemediationProxyDependencyGeminiAndDocsPureTests(unittest.TestCase):
     def test_backend_constraints_and_pyproject_pin_passlib_bcrypt(self) -> None:
         pyproject_text = (BACKEND_ROOT / "pyproject.toml").read_text(encoding="utf-8")
         self.assertIn('version = "0.3.0"', pyproject_text)
-        self.assertIn('"passlib[bcrypt]==1.7.4"', pyproject_text)
+        self.assertIn('"passlib[bcrypt]==1.9.6"', pyproject_text)
         self.assertIn('"bcrypt>=4.0.1,<4.1.0"', pyproject_text)
 
         constraints_path = BACKEND_ROOT / "constraints.txt"
         self.assertTrue(constraints_path.is_file())
         constraints_text = constraints_path.read_text(encoding="utf-8")
-        self.assertIn("passlib==1.7.4", constraints_text)
+        self.assertIn("passlib==1.9.6", constraints_text)
         self.assertIn("bcrypt==4.0.1", constraints_text)
         # pip constraints files must not include extras syntax [extra]
         for line in constraints_text.splitlines():

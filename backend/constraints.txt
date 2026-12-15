@@ -1,6 +1,6 @@
-# Reproducible pip constraint bounds for ReconcileIQ backend (zero-cost local Docker & CI builds).
-# Critical binary compatibility constraint: passlib 1.7.4 requires bcrypt < 4.1.0.
 passlib==1.9.6
+# Reproducible pip constraint bounds for ReconcileIQ backend (zero-cost local Docker & CI builds).
+# Keep Passlib and bcrypt versions pinned for reproducible dependency resolution.
 bcrypt==4.0.1
 
 # Runtime bounds (kept free of extras because pip constraints reject [extras])
