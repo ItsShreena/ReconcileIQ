@@ -203,6 +203,7 @@ class Phase7MiddlewareSecurityAndHealthTests(unittest.TestCase):
             os.environ,
             {
                 "ENVIRONMENT": "test",
+                "DATABASE_URL": "",
                 "JWT_SECRET_KEY": "test-only-signing-secret-with-sufficient-length",
                 "RATE_LIMIT_AUTH_PER_MINUTE": "2",
                 "REDIS_URL": "",
@@ -386,6 +387,7 @@ class Phase7MiddlewareSecurityAndHealthTests(unittest.TestCase):
         class _FakeWorkspace:
             id = ws_id
 
+
         class _FakeStmt:
             id = stmt_id
             workspace_id = ws_id
@@ -411,6 +413,7 @@ class Phase7MiddlewareSecurityAndHealthTests(unittest.TestCase):
                     def first(inner_self):
                         return (_FakeMembership(self.role), _FakeWorkspace())
                 return _Result()
+
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             with patch.dict(
@@ -462,7 +465,6 @@ class Phase7MiddlewareSecurityAndHealthTests(unittest.TestCase):
                     f"/api/v1/imports/{stmt_id}/download", headers=headers
                 )
                 self.assertEqual(viewer_resp.status_code, 403)
-
                 # Legacy S3 presigned URL endpoint must no longer exist
                 legacy_resp = client.get(
                     f"/api/v1/imports/{stmt_id}/download-url", headers=headers
