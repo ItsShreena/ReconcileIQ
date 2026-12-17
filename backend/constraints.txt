@@ -1,7 +1,7 @@
 # Reproducible pip constraint bounds for ReconcileIQ backend (zero-cost local Docker & CI builds).
-# Critical binary compatibility constraint: passlib 1.7.4 requires bcrypt < 4.1.0.
-passlib==1.7.4
-bcrypt==4.0.1
+# Compatible password hashing versions.
+passlib==1.9.6
+bcrypt==5.1.0
 
 # Runtime bounds (kept free of extras because pip constraints reject [extras])
 fastapi>=0.115.0,<1.0.0
@@ -13,7 +13,7 @@ pydantic>=2.9.0,<3.0.0
 pydantic-settings>=2.6.0,<3.0.0
 rapidfuzz>=3.10.0,<4.0.0
 celery>=5.4.0,<6.0.0
-redis>=6.1.0,<7.0.0
+redis>=6.1.0,<9.0.0
 google-genai>=2.34.0,<4.0.0
 python-multipart>=0.0.17,<1.0.0
 pyjwt>=2.9.0,<3.0.0
