@@ -4,6 +4,7 @@ FROM python:3.12-slim
 ARG APP_VERSION=0.3.0
 ARG GIT_SHA=unknown
 ARG BUILD_DATE=unknown
+LABEL org.opencontainers.image.version="${APP_VERSION}"
 
 LABEL org.opencontainers.image.version="${APP_VERSION}" \
       org.opencontainers.image.revision="${GIT_SHA}" \
