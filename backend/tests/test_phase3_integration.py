@@ -18,7 +18,6 @@ from tests._db_guard import (
     require_isolated_test_session_factory,
 )
 
-
 pytestmark = pytest.mark.skipif(
     not can_run_pg_integration_tests(require_jwt=True, require_fastapi=True),
     reason=PG_INTEGRATION_SKIP_REASON,
@@ -28,8 +27,15 @@ pytestmark = pytest.mark.skipif(
 def test_reconciliation_run_idempotency_confirm_reject_manual_and_rbac() -> None:
     from fastapi.testclient import TestClient
     from sqlalchemy import select
+
     from app.main import app
-    from app.models.reconciliation import ImportStatus, Match, Workspace, WorkspaceMembership, WorkspaceRole
+    from app.models.reconciliation import (
+        ImportStatus,
+        Match,
+        Workspace,
+        WorkspaceMembership,
+        WorkspaceRole,
+    )
     from app.services.reconciliation_service import (
         create_pending_reconciliation_run,
         execute_reconciliation_run,
@@ -239,6 +245,7 @@ def test_postgresql_concurrency_row_locking_and_partial_unique_rollback() -> Non
     from fastapi.testclient import TestClient
     from sqlalchemy import select
     from sqlalchemy.exc import IntegrityError
+
     from app.main import app
     from app.models.reconciliation import Match, MatchStage, MatchStatus, Workspace
     from app.services.reconciliation_service import (

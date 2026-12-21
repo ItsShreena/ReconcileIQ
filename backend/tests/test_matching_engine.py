@@ -250,9 +250,9 @@ def evaluate_synthetic_benchmark_decisions(
 ) -> dict[str, object]:
     """Compute non-double-counting confusion matrices, retrieval metrics, and strict invariants."""
     banks = dataset.banks
-    ledgers_by_id = {l.id: l for l in dataset.ledgers}
-    banks_by_id = {b.id: b for b in banks}
-    by_bank = {d.bank_line_id: d for d in result.decisions}
+    banks_by_id = {bank.id: bank for bank in banks}
+    ledgers_by_id = {ledger.id: ledger for ledger in dataset.ledgers}
+    by_bank = {decision.bank_line_id: decision for decision in result.decisions}
     obs_by_bank = result.evaluation_observability or {}
 
     competing_bank_ids = {
@@ -814,10 +814,17 @@ class TestDeterministicReconciliationEngine(unittest.TestCase):
             for b in banks
         ]
         ledger_snapshot = [
-            (l.id, l.amount, l.direction, l.tx_date, l.counterparty_name, l.entry_identifier, l.invoice_reference)
-            for l in ledgers
+            (
+                ledger.id,
+                ledger.amount,
+                ledger.direction,
+                ledger.tx_date,
+                ledger.counterparty_name,
+                ledger.entry_identifier,
+                ledger.invoice_reference,
+            )
+            for ledger in ledgers
         ]
-
         res = run_deterministic_matching(banks, ledgers)
 
         # Confidence scores must strictly stay in [0, 100], and 1 bank row = 1 decision.
@@ -836,8 +843,16 @@ class TestDeterministicReconciliationEngine(unittest.TestCase):
         )
         self.assertEqual(
             [
-                (l.id, l.amount, l.direction, l.tx_date, l.counterparty_name, l.entry_identifier, l.invoice_reference)
-                for l in ledgers
+                (
+                    ledger.id,
+                    ledger.amount,
+                    ledger.direction,
+                    ledger.tx_date,
+                    ledger.counterparty_name,
+                    ledger.entry_identifier,
+                    ledger.invoice_reference,
+                )
+                for ledger in ledgers
             ],
             ledger_snapshot,
         )
@@ -919,18 +934,18 @@ class TestDeterministicReconciliationEngine(unittest.TestCase):
         # Verify mismatched/unknown currency rows from benchmark cannot be sent to Gemini either
         ai_ledgers = [
             AILedgerCandidateInput(
-                id=l.id,
-                account_identifier=l.account_identifier,
-                entry_identifier=l.entry_identifier,
-                invoice_reference=l.invoice_reference,
-                counterparty_name=l.counterparty_name,
-                counterparty_normalized=l.counterparty_normalized,
-                tx_date=l.tx_date,
-                amount=l.amount,
-                direction=l.direction,
-                currency=l.currency or "UNKNOWN",
+                id=ledger.id,
+                account_identifier=ledger.account_identifier,
+                entry_identifier=ledger.entry_identifier,
+                invoice_reference=ledger.invoice_reference,
+                counterparty_name=ledger.counterparty_name,
+                counterparty_normalized=ledger.counterparty_normalized,
+                tx_date=ledger.tx_date,
+                amount=ledger.amount,
+                direction=ledger.direction,
+                currency=ledger.currency or "UNKNOWN",
             )
-            for l in dataset.ledgers
+            for ledger in dataset.ledgers
         ]
         for blocked_bid in ("b_curr_usd_eur", "b_curr_unknown", "b_curr_conflict"):
             b_obj = next(b for b in dataset.banks if b.id == blocked_bid)

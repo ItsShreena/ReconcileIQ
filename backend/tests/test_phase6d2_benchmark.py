@@ -127,7 +127,7 @@ class Phase6D2DatasetGeneratorTests(unittest.TestCase):
         for preset in DIFFICULTY_PRESETS:
             ds = generate_synthetic_dataset(build_benchmark_config(seed=42, preset=preset, size="small"))
             bank_ids = {b.id for b in ds.banks}
-            ledger_ids = {l.id for l in ds.ledgers}
+            ledger_ids = {ledger.id for ledger in ds.ledgers}
             self.assertEqual(len(bank_ids), 100)
 
             competing_banks = {bid for bset, _ in ds.expected_competing_groups.values() for bid in bset}

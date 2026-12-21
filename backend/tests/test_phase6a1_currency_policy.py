@@ -16,6 +16,8 @@ from app.services.ai_reconciliation import (  # noqa: E402
     AILedgerCandidateInput,
     build_minimal_ai_request_payload,
     prepare_ai_candidates_for_bank_line,
+)
+from app.services.ai_reconciliation import (
     resolve_record_currency as ai_resolve_record_currency,
 )
 from app.services.currency_policy import (  # noqa: E402

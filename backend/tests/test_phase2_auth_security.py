@@ -35,6 +35,7 @@ def _has_crypto_and_jwt() -> bool:
 )
 def test_bcrypt_72_byte_guard_and_jwt_validation() -> None:
     import jwt
+
     from app.core.security import (
         create_access_token,
         create_refresh_token,
@@ -90,6 +91,7 @@ def test_bcrypt_72_byte_guard_and_jwt_validation() -> None:
 def test_cross_workspace_isolation_rbac_and_repeated_row_persistence() -> None:
     from fastapi.testclient import TestClient
     from sqlalchemy import select
+
     from app.main import app
     from app.models.reconciliation import WorkspaceMembership, WorkspaceRole
 
@@ -108,6 +110,7 @@ def test_cross_workspace_isolation_rbac_and_repeated_row_persistence() -> None:
                 "workspace_name": ws_name,
             },
         )
+
         assert res.status_code == 201
         payload = res.json()
         ws_ids.append(uuid.UUID(payload["workspaces"][0]["workspace_id"]))
@@ -144,7 +147,8 @@ def test_cross_workspace_isolation_rbac_and_repeated_row_persistence() -> None:
             },
             files={"file": ("repeated.csv", repeated_csv, "text/csv")},
         )
-        assert imp_res.status_code == 201
+
+        assert imp_res.status_code == 201, f"First import returned {imp_res.status_code}: {imp_res.text}"
         assert imp_res.json()["row_count"] == 2
         assert imp_res.json()["duplicate_rows_skipped"] == 0
 
@@ -200,7 +204,8 @@ def test_cross_workspace_isolation_rbac_and_repeated_row_persistence() -> None:
             },
             files={"file": ("amex.csv", repeated_csv, "text/csv")},
         )
-        assert stream_res.status_code == 201
+
+        assert stream_res.status_code == 201, f"Stream import returned {stream_res.status_code}: {stream_res.text}"
         assert stream_res.json()["row_count"] == 2
         assert stream_res.json()["duplicate_rows_skipped"] == 0
 
