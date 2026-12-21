@@ -13,7 +13,6 @@ from unittest.mock import patch
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from tests import _db_guard as db_guard
 from tests._db_guard import (
     TestDatabaseSafetyError,
     can_run_destructive_migration_tests,

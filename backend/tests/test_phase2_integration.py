@@ -16,7 +16,6 @@ from tests._db_guard import (
     require_isolated_test_session_factory,
 )
 
-
 pytestmark = pytest.mark.skipif(
     not can_run_pg_integration_tests(require_jwt=True, require_fastapi=True),
     reason=PG_INTEGRATION_SKIP_REASON,
@@ -25,6 +24,7 @@ pytestmark = pytest.mark.skipif(
 
 def test_register_upload_and_duplicate_sha256_rejection() -> None:
     from fastapi.testclient import TestClient
+
     from app.main import app
 
     SessionLocal = require_isolated_test_session_factory()
