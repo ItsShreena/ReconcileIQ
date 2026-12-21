@@ -826,7 +826,7 @@ def test_celery_redis_worker_locks_redelivery_retries_and_idempotent_ai_logs() -
             def generate_disambiguation_json(self, payload: dict[str, Any]) -> str:
                 self.calls += 1
                 if self.calls == 1:
-                    raise GeminiTimeoutError("TIMEOUT", "Simulated transient Gemini timeout.")
+                    raise GeminiTimeoutError("Simulated transient Gemini timeout.")
                 return json.dumps(
                     {
                         "bank_line_id": payload["bank_transaction"]["bank_line_id"],

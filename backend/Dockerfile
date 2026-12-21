@@ -4,6 +4,7 @@ FROM python:3.12-slim
 ARG APP_VERSION=0.3.0
 ARG GIT_SHA=unknown
 ARG BUILD_DATE=unknown
+LABEL org.opencontainers.image.version="${APP_VERSION}"
 
 LABEL org.opencontainers.image.version="${APP_VERSION}" \
       org.opencontainers.image.revision="${GIT_SHA}" \
@@ -19,6 +20,7 @@ ENV APP_VERSION=${APP_VERSION} \
 WORKDIR /app
 
 RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/*
 
