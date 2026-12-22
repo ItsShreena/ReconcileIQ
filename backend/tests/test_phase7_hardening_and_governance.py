@@ -1,4 +1,4 @@
-﻿"""Unit and FastAPI TestClient verification for Phase 7B hardening and Phase 7C governance."""
+"""Unit and FastAPI TestClient verification for Phase 7B hardening and Phase 7C governance."""
 from __future__ import annotations
 
 import hashlib
@@ -49,14 +49,12 @@ class Phase7LoggingAndConfigTests(unittest.TestCase):
     def test_redaction_filter_and_json_formatter_scrub_secrets(self) -> None:
         raw = (
             "Connecting postgresql+psycopg://admin:SuperSecret99!@db.internal:5432/reconcileiq "
-Get-Item -LiteralPath '.\tatus --short' |
-    Format-List Name, Length, Extension, CreationTime, LastWriteTime, Attributes
-    Select-Object Name, Length, CreationTime, LastWriteTime            "with Authorization: Bearer aaa.bbb.ccc and GEMINI_API_KEY=AIzaSyDummyKey1234567890123456"
+            "with Authorization: Bearer aaa.bbb.ccc and GEMINI_API_KEY=TEST_GEMINI_KEY_PLACEHOLDER"
         )
         scrubbed = redact_sensitive_text(raw)
         self.assertNotIn("SuperSecret99!", scrubbed)
         self.assertNotIn("aaa.bbb.ccc", scrubbed)
-        self.assertNotIn("AIzaSyDummyKey1234567890123456", scrubbed)
+        self.assertNotIn("TEST_GEMINI_KEY_PLACEHOLDER", scrubbed)
         self.assertIn("***REDACTED***", scrubbed)
 
         record = logging.LogRecord(
@@ -143,10 +141,21 @@ class Phase7MiddlewareSecurityAndHealthTests(unittest.TestCase):
         self.assertEqual(live.json()["status"], "alive")
 
         # Readiness probe returns 503 degraded when DB/Redis are not reachable
-        degraded = client.get("/api/v1/health/ready")
+
+        with (
+            patch(
+                "app.api.v1.router.probe_database",
+                return_value=DatabaseProbeResult(False, False, None, "unavailable"),
+            ),
+            patch(
+                "app.api.v1.router.probe_redis",
+                return_value=RedisProbeResult(False, False, None, "unavailable"),
+            ),
+        ):
+            degraded = client.get("/api/v1/health/ready")
+
         self.assertEqual(degraded.status_code, 503)
         self.assertEqual(degraded.json()["status"], "degraded")
-
         # Readiness probe returns 200 ready when probes pass
         with (
             patch(
@@ -194,11 +203,16 @@ class Phase7MiddlewareSecurityAndHealthTests(unittest.TestCase):
             os.environ,
             {
                 "ENVIRONMENT": "test",
+                "DATABASE_URL": "",
                 "JWT_SECRET_KEY": "test-only-signing-secret-with-sufficient-length",
                 "RATE_LIMIT_AUTH_PER_MINUTE": "2",
+                "REDIS_URL": "",
             },
         ):
             get_settings.cache_clear()
+            from app.core.rate_limit import clear_in_memory_rate_limits
+
+            clear_in_memory_rate_limits()
             app = create_app()
 
             from fastapi import HTTPException
@@ -373,6 +387,7 @@ class Phase7MiddlewareSecurityAndHealthTests(unittest.TestCase):
         class _FakeWorkspace:
             id = ws_id
 
+
         class _FakeStmt:
             id = stmt_id
             workspace_id = ws_id
@@ -398,6 +413,7 @@ class Phase7MiddlewareSecurityAndHealthTests(unittest.TestCase):
                     def first(inner_self):
                         return (_FakeMembership(self.role), _FakeWorkspace())
                 return _Result()
+
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             with patch.dict(
@@ -449,7 +465,6 @@ class Phase7MiddlewareSecurityAndHealthTests(unittest.TestCase):
                     f"/api/v1/imports/{stmt_id}/download", headers=headers
                 )
                 self.assertEqual(viewer_resp.status_code, 403)
-
                 # Legacy S3 presigned URL endpoint must no longer exist
                 legacy_resp = client.get(
                     f"/api/v1/imports/{stmt_id}/download-url", headers=headers
