@@ -30,7 +30,7 @@
   },
   "optionalDependencies": {
     "@rolldown/binding-win32-x64-msvc": "^1.5.1",
-    "@typescript/typescript-win32-x64": "^7.0.2",
+    "@typescript/typescript-win32-x64": "^7.1.2",
     "lightningcss-win32-x64-msvc": "^1.33.0"
   }
 }
